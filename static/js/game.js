@@ -101,6 +101,7 @@
     $('hud').style.display = 'flex';
     $('board').classList.remove('hidden');
     $('keys').classList.remove('hidden');
+    if (Touch.enabled) { $('keys').classList.add('hidden'); Touch.show(true); }
     lastSend = 0;
   }
 
@@ -111,6 +112,7 @@
     $('hud').style.display = 'none';
     $('board').classList.add('hidden');
     $('keys').classList.add('hidden');
+    if (Touch.enabled) Touch.show(false);
     if (msg) toast(msg);
   }
 
@@ -122,8 +124,14 @@
         refreshTeams(snap.counts);
         return;
       }
-      const dx = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
-      const dy = (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0);
+      let dx = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
+      let dy = (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0);
+      if (Touch.enabled) {
+        const t = Touch.consume();
+        if (t.dx || t.dy) { dx = t.dx; dy = t.dy; }
+        if (t.attack) attack = true;
+        if (t.dash) dash = true;
+      }
       const body = { token, seq: ++seq, dx, dy, attack, dash };
       attack = false; dash = false;
       const r = await Net.post('/api/input', body);
@@ -245,6 +253,7 @@
     info = await Net.get('/api/info');
     buildChars();
     buildTeams();
+    Touch.init();
     Render.init($('cv'));
     requestAnimationFrame(frame);
     setInterval(poll, 130);
