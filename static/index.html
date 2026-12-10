@@ -2,8 +2,15 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f16">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
 <title>局域网擂台</title>
+<link rel="manifest" href="/static/manifest.webmanifest">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
 <link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body>
@@ -56,7 +63,16 @@
 
 <div id="toast"></div>
 
+<div class="touch hidden" id="touch">
+  <div class="tinfo">左手摇杆移动 · 右手攻击/闪避</div>
+  <div class="stick" id="stick"><div class="knob" id="knob"></div></div>
+  <button class="tbtn dash" id="btnDash">闪避</button>
+  <button class="tbtn atk" id="btnAtk">攻击</button>
+  <button class="tbtn fs" id="btnFs">⛶</button>
+</div>
+
 <script src="/static/js/net.js"></script>
+<script src="/static/js/touch.js"></script>
 <script src="/static/js/render.js"></script>
 <script src="/static/js/game.js"></script>
 </body>
