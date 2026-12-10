@@ -11,6 +11,7 @@ class Score:
     key = "score"
 
     def reset(self, arena, now):
+        arena.first_blood = False
         for t in arena.teams.values():
             t["total"] += t["round"]
             t["round"] = 0
@@ -49,12 +50,26 @@ class Score:
             return
         victim.last_scored_team = team
         victim.last_scored_at = now
+
+        # 一次击倒 = 基础 1 分 + 首杀奖励 + 连杀奖励
+        gain = 1
+        if not getattr(arena, "first_blood", False):
+            arena.first_blood = True
+            gain += C.FIRST_BLOOD_BONUS
+            arena.event("first_blood", attacker.name, "")
+
+        streak = getattr(attacker, "streak", 1)
+        bonus = C.STREAK_BONUS.get(streak, C.STREAK_MAX_BONUS if streak >= 4 else 0)
+        if bonus:
+            gain += bonus
+            arena.event("streak", attacker.name, "x%d" % streak, streak)
+
         t = arena.teams[team]
-        t["round"] += 1
+        t["round"] += gain
         t["kills"] += 1
         if t["first_at"] is None:
             t["first_at"] = round(now - arena.match_start, 2)
-        arena.event("score", team, attacker.name)
+        arena.event("score", team, attacker.name, gain)
 
 
 score = Score()

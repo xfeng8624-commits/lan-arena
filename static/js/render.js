@@ -15,16 +15,46 @@ const Render = (function () {
     oy = (H - FH * s) / 2 - 10;
   }
 
-  function octPath(c, inset) {
+  function octPts(inset) {
     const pad = 70 + inset, ch = 300 + inset * 1.8;
     const Wf = FW, Hf = FH;
-    const pts = [
+    return [
       [pad, ch - pad], [ch - pad, pad], [Wf - ch + pad, pad], [Wf - pad, ch - Wf + pad],
       [Wf - pad, Hf - ch + pad], [Wf - ch + pad, Hf - pad], [ch - pad, Hf - pad], [pad, Hf - ch + pad],
     ];
+  }
+
+  function octPath(c, inset) {
+    const pts = octPts(inset);
     c.beginPath();
     pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]));
     c.closePath();
+  }
+
+  function tracePts(c, pts) {
+    pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]));
+    c.closePath();
+  }
+
+  /* 毒圈：把“即将变成不可行走”的区域涂红，内圈用脉动描边 */
+  function drawStorm(c, inset, t) {
+    if (!(inset > 0.5)) return;
+    const outer = octPts(8), inner = octPts(inset);
+    c.save();
+    c.beginPath();
+    tracePts(c, outer);
+    tracePts(c, inner);
+    c.fillStyle = 'rgba(255,48,48,.17)';
+    c.fill('evenodd');
+
+    c.beginPath();
+    tracePts(c, inner);
+    c.strokeStyle = 'rgba(255,86,70,' + (0.55 + 0.3 * Math.sin(t / 150)) + ')';
+    c.lineWidth = 6;
+    c.shadowColor = 'rgba(255,60,40,.95)';
+    c.shadowBlur = 26;
+    c.stroke();
+    c.restore();
   }
 
   function roundRect(c, x, y, w, h, r) {
@@ -37,7 +67,7 @@ const Render = (function () {
     c.closePath();
   }
 
-  function drawArena(c, t) {
+  function drawArena(c, t, inset) {
     // 熔岩外圈
     c.save();
     octPath(c, 26);
@@ -88,16 +118,37 @@ const Render = (function () {
     c.lineWidth = 16;
     c.strokeStyle = 'rgba(255,110,40,.10)';
     c.stroke();
+
+    drawStorm(c, inset, t);
   }
 
   function drawBox(c, b, t) {
-    const x = b.x, y = b.y, h = 17;
+    const gold = b.kind === 'gold';
+    const h = gold ? 22 : 17;
+    const x = b.x, y = b.y;
     c.save();
     c.translate(x, y);
     c.fillStyle = 'rgba(0,0,0,.35)';
-    c.beginPath(); c.ellipse(0, h, 20, 7, 0, 0, 7); c.fill();
+    c.beginPath(); c.ellipse(0, h * 0.9, gold ? 26 : 20, 7, 0, 0, 7); c.fill();
 
-    if (b.hp >= 2) {
+    if (gold) {
+      const pulse = 0.55 + 0.45 * Math.sin(t / 220);
+      c.shadowColor = 'rgba(255,214,90,' + pulse + ')';
+      c.shadowBlur = 30;
+      c.fillStyle = '#8a6512';
+      roundRect(c, -h, -h, h * 2, h * 2, 5); c.fill();
+      c.shadowBlur = 0;
+      c.strokeStyle = '#ffd166'; c.lineWidth = 3; c.stroke();
+      c.fillStyle = '#ffe9a8';
+      c.font = '700 22px "Microsoft YaHei",sans-serif';
+      c.textAlign = 'center';
+      c.fillText('★', 0, 8);
+      // 四角钉子
+      c.fillStyle = 'rgba(255,233,168,.9)';
+      [[-h + 4, -h + 4], [h - 4, -h + 4], [-h + 4, h - 4], [h - 4, h - 4]].forEach(p => {
+        c.beginPath(); c.arc(p[0], p[1], 2, 0, 7); c.fill();
+      });
+    } else if (b.hp >= 2) {
       c.fillStyle = '#7a5227';
       roundRect(c, -h, -h, h * 2, h * 2, 4); c.fill();
       c.strokeStyle = '#a8742f'; c.lineWidth = 2; c.stroke();
@@ -119,7 +170,15 @@ const Render = (function () {
     c.translate(d.x, d.y);
     const pulse = 1 + Math.sin(t / 260 + d.id) * 0.08;
     c.scale(pulse, pulse);
-    if (d.kind === 'weapon') {
+    if (d.kind === 'epic') {
+      c.shadowColor = 'rgba(255,107,214,.95)'; c.shadowBlur = 34;
+      c.strokeStyle = '#ff6bd6'; c.lineWidth = 8; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(-15, 15); c.lineTo(15, -15); c.stroke();
+      c.strokeStyle = '#ffd6f5'; c.lineWidth = 3;
+      c.beginPath(); c.moveTo(-13, 13); c.lineTo(13, -13); c.stroke();
+      c.strokeStyle = '#ff6bd6'; c.lineWidth = 5;
+      c.beginPath(); c.moveTo(-15, -15); c.lineTo(15, 15); c.stroke();
+    } else if (d.kind === 'weapon') {
       c.shadowColor = 'rgba(255,200,90,.9)'; c.shadowBlur = 22;
       c.strokeStyle = '#ffcf5c'; c.lineWidth = 6; c.lineCap = 'round';
       c.beginPath(); c.moveTo(-12, 12); c.lineTo(12, -12); c.stroke();
@@ -182,8 +241,11 @@ const Render = (function () {
 
     // 武器
     if (p.armed) {
-      c.strokeStyle = '#ffcf5c'; c.lineWidth = 4; c.lineCap = 'round';
+      const wc = p.weapon === 'epic' ? '#ff6bd6' : '#ffcf5c';
+      c.strokeStyle = wc; c.lineWidth = p.weapon === 'epic' ? 6 : 4; c.lineCap = 'round';
+      if (p.weapon === 'epic') { c.shadowColor = 'rgba(255,107,214,.9)'; c.shadowBlur = 14; }
       c.beginPath(); c.moveTo(16, 2); c.lineTo(25, -22); c.stroke();
+      c.shadowBlur = 0;
     }
 
     // 血条
@@ -200,6 +262,15 @@ const Render = (function () {
     c.shadowColor = 'rgba(0,0,0,.9)'; c.shadowBlur = 6;
     c.fillText(p.name, 0, -52);
     c.shadowBlur = 0;
+
+    // 连杀标记
+    if (p.streak >= 2) {
+      c.font = '700 14px "Microsoft YaHei",sans-serif';
+      c.fillStyle = '#ffd166';
+      c.shadowColor = 'rgba(0,0,0,.9)'; c.shadowBlur = 6;
+      c.fillText('×' + p.streak, 0, -68);
+      c.shadowBlur = 0;
+    }
 
     if (isMe) {
       c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 1.5;
@@ -246,7 +317,8 @@ const Render = (function () {
       ctx.translate(ox, oy);
       ctx.scale(s, s);
 
-      drawArena(ctx, t);
+      const storm = (snap.storm && snap.storm.inset) || 0;
+      drawArena(ctx, t, storm);
       (snap.boxes || []).forEach(b => drawBox(ctx, b, t));
       (snap.drops || []).forEach(d => drawDrop(ctx, d, t));
 

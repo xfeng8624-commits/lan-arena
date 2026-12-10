@@ -149,19 +149,86 @@ def main():
     room.tick()
     check("掉落到期后消失", len([d for d in room.loot.drops.values() if d["x"] == 100]) == 0)
 
-    print("\n六、防刷分")
+    print("\n六、防刷分与得分加成")
     with room.lock:
         room.mode = "match"
         room.match_phase = "battle"
         room.now = time.monotonic()
+        room.first_blood = True                  # 本局首杀奖励已经用掉
         team_before = room.teams["1"]["round"]
         victim = room.players[toks[1]]
         attacker = room.players[toks[0]]
+        attacker.streak = 1                      # 不叠加连杀奖励
         victim.last_scored_team = None
         room.score.on_knockdown(room, victim, attacker, room.now)
         room.score.on_knockdown(room, victim, attacker, room.now + 1.0)
         gained = room.teams["1"]["round"] - team_before
     check("20 秒内重复击倒只计一次分", gained == 1, gained)
+
+    with room.lock:
+        room.first_blood = False
+        room.now = time.monotonic()
+        victim = room.players[toks[2]]
+        attacker = room.players[toks[0]]
+        attacker.streak = 1
+        victim.last_scored_team = None
+        before = room.teams[attacker.team]["round"]
+        room.score.on_knockdown(room, victim, attacker, room.now)
+        first_gain = room.teams[attacker.team]["round"] - before
+        check("首杀额外加 1 分", first_gain == 2, first_gain)
+
+    with room.lock:
+        room.now = time.monotonic()
+        victim = room.players[toks[3]]
+        attacker = room.players[toks[0]]
+        attacker.streak = 3                      # 连杀 3 人
+        victim.last_scored_team = None
+        before = room.teams[attacker.team]["round"]
+        room.score.on_knockdown(room, victim, attacker, room.now)
+        triple = room.teams[attacker.team]["round"] - before
+        check("连杀 3 人得 3 分（1+2）", triple == 3, triple)
+        attacker.streak = 1
+
+    print("\n六·五、新机制（金箱 / 史诗武器 / 毒圈）")
+    with room.lock:
+        room.mode = "practice"
+        room.match_phase = "battle"
+        room.now = time.monotonic()
+        room.loot.boxes.clear()
+        room.loot.drops.clear()
+        room.supply.next_gold = 0
+        room.supply.tick(room, room.now)
+        gold = [b for b in room.loot.boxes.values() if b.get("kind") == "gold"]
+    check("中场刷出金箱", len([b for b in gold]) == 1, len(gold))
+    with room.lock:
+        box = gold[0]
+        p = room.players[toks[0]]
+        for _ in range(C.GOLD_HP):
+            room.loot.hit_box(room, room.players[toks[0]], box, room.now)
+        epic = [d for d in room.loot.drops.values() if d["kind"] == "epic"]
+    check("金箱打碎掉史诗武器", len(epic) == 1, len(epic))
+    with room.lock:
+        p = room.players[toks[0]]
+        p.weapon = "epic"
+        sp = p.speed(room.now)
+        p.weapon = None
+        base = p.speed(room.now)
+    check("重刃伤害高于长棍", C.WEAPONS["epic"]["dmg"] > C.WEAPONS["staff"]["dmg"],
+          C.WEAPONS["epic"]["dmg"])
+    check("重刃拖慢移速（有代价）", sp < base, (round(sp), round(base)))
+
+    with room.lock:
+        room.set_mode("match")
+        room.match_phase = "battle"
+        room.round_start = room.now
+        inset0 = room.storm_inset()
+        room.round_start = room.now - (C.STORM_START + C.STORM_TIME + 5)
+        inset1 = room.storm_inset()
+        fx, fy = room.push_to_field(0, 0, 18)
+    check("开战初期不缩圈", inset0 == 0, inset0)
+    check("时间到后缩到上限", abs(inset1 - C.STORM_INSET_MAX) < 1, inset1)
+    check("缩圈把角色压在边界内", fx > 200 and fy > 200, (round(fx), round(fy)))
+    check("快照带毒圈信息", "storm" in room.snapshot() and room.snapshot()["storm"]["inset"] > 0)
 
     print("\n七、排序")
     with room.lock:

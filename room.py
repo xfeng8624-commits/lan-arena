@@ -48,6 +48,8 @@ class Player:
         self.weapon = None
         self.kills = 0
         self.deaths = 0
+        self.streak = 0            # 连续击倒不同对手的人数
+        self.last_victim = None
         self.last_scored_team = None
         self.last_scored_at = 0.0
 
@@ -57,8 +59,9 @@ class Player:
 
     def speed(self, now):
         s = C.BASE_SPEED * self.char["speed"]
-        if self.weapon:
-            s *= C.ARMED_SPEED_SCALE
+        w = C.WEAPONS.get(self.weapon) if self.weapon else None
+        if w:
+            s *= w["speed"]
         if now < self.attack_move_until:
             s *= C.ATTACK_MOVE_SCALE
         return s
@@ -81,6 +84,7 @@ class Room:
         self.now = time.monotonic()
         self._last_tick = self.now
         self.events = []
+        self.first_blood = False
 
         self.loot = Loot()
         self.score = score
@@ -89,11 +93,23 @@ class Room:
         self.rules = [self.combat, self.loot, self.score, self.supply]
 
     # ================= 场地 =================
+    def storm(self):
+        """毒圈进度 0..1：开战后一段时间开始，线性缩到最大。"""
+        if self.mode != "match" or self.match_phase != "battle":
+            return 0.0
+        t = self.now - self.round_start
+        if t <= C.STORM_START:
+            return 0.0
+        return min(1.0, (t - C.STORM_START) / C.STORM_TIME)
+
+    def storm_inset(self):
+        return C.STORM_INSET_MAX * self.storm()
+
     def push_to_field(self, x, y, r=0):
-        pad = C.FIELD_PAD + r
+        pad = C.FIELD_PAD + r + self.storm_inset()
         x = min(max(x, pad), C.FIELD_W - pad)
         y = min(max(y, pad), C.FIELD_H - pad)
-        c = C.FIELD_CHAMFER + r * 1.8
+        c = C.FIELD_CHAMFER + r * 1.8 + self.storm_inset() * 1.8
         if x + y < c:
             d = (c - x - y) / 2
             x += d
@@ -299,6 +315,8 @@ class Room:
             self.respawn(p, now)
             p.last_scored_team = None
             p.last_scored_at = 0.0
+            p.streak = 0
+            p.last_victim = None
 
     def advance(self, now):
         if self.mode != "match" or not self.phase_end:
@@ -394,6 +412,8 @@ class Room:
                 "alive": p.alive,
                 "prot": now < p.protected_until,
                 "armed": bool(p.weapon),
+                "weapon": p.weapon,
+                "streak": p.streak,
                 "kills": p.kills,
                 "deaths": p.deaths,
             })
@@ -407,6 +427,10 @@ class Room:
             "rounds": C.ROUNDS,
             "ends_in": round(max(0.0, self.phase_end - now), 1) if self.phase_end else 0,
             "field": {"w": C.FIELD_W, "h": C.FIELD_H},
+            "storm": {"inset": round(self.storm_inset(), 1),
+                      "on": self.storm() > 0.0,
+                      "start_in": round(max(0.0, C.STORM_START - (now - self.round_start)), 1)
+                      if self.mode == "match" and self.match_phase == "battle" else 0},
             "you": viewer.id if viewer else None,
             "players": players,
             "boxes": loot["boxes"],

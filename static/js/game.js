@@ -97,9 +97,12 @@
     token = r.token; myId = r.id; seq = 0;
     snap = r.state;
     smooth = {}; fx = []; prevHp = {}; prevAlive = {};
+    seenEv.clear();
+    $('feed').innerHTML = '';
     $('login').classList.add('hidden');
     $('hud').style.display = 'flex';
     $('board').classList.remove('hidden');
+    $('feed').classList.remove('hidden');
     $('keys').classList.remove('hidden');
     if (Touch.enabled) { $('keys').classList.add('hidden'); Touch.show(true); }
     lastSend = 0;
@@ -111,6 +114,7 @@
     $('login').classList.remove('hidden');
     $('hud').style.display = 'none';
     $('board').classList.add('hidden');
+    $('feed').classList.add('hidden');
     $('keys').classList.add('hidden');
     if (Touch.enabled) Touch.show(false);
     if (msg) toast(msg);
@@ -140,6 +144,7 @@
         return;
       }
       snap = r.state;
+      feedTick();
       if (snap.mode === 'lobby' && snap.round >= info.config.rounds) {
         // 全部打完后自动回到登录
         if (token && !$('login').classList.contains('hidden')) { /* noop */ }
@@ -180,6 +185,7 @@
       const ph = prevHp[p.id];
       if (ph !== undefined && p.hp < ph - 0.5) {
         fx.push({ x: p.x, y: p.y - 58, text: '-' + Math.round(ph - p.hp), life: 0.85, max: 0.85, color: '#ff9a5c' });
+        if (p.id === myId && ph - p.hp >= 8) hurtFlash();
       }
       prevHp[p.id] = p.hp;
       if (prevAlive[p.id] === true && p.alive === false) {
@@ -193,21 +199,81 @@
     }
   }
 
+  // ---------------- 击杀播报 / 受击反馈 ----------------
+  const FEED_OK = new Set(['knockdown', 'first_blood', 'streak', 'gold_spawn', 'battle_start', 'battle_end']);
+  const FEED_TEXT = {
+    knockdown: e => '击倒  ' + e.a + ' → ' + e.b,
+    first_blood: e => '首杀  ' + e.a + '  +1',
+    streak: e => '连杀  ' + e.a + '  ×' + e.n,
+    gold_spawn: () => '中场金箱刷新',
+    battle_start: () => '开战',
+    battle_end: () => '本局结束'
+  };
+  let seenEv = new Set();
+
+  function feedTick() {
+    const tag = (snap.round || 0) + ':' + (snap.phase || '');
+    (snap.events || []).forEach(e => {
+      if (!FEED_OK.has(e.type)) return;
+      const k = tag + '|' + e.t + '|' + e.type + '|' + e.a + '|' + e.b + '|' + e.n;
+      if (seenEv.has(k)) return;
+      seenEv.add(k);
+      pushFeed((FEED_TEXT[e.type] || (() => e.type))(e), e.type);
+    });
+    if (seenEv.size > 500) seenEv.clear();
+  }
+
+  function pushFeed(text, type) {
+    const box = $('feed');
+    if (!box || box.classList.contains('hidden')) return;
+    const el = document.createElement('div');
+    el.className = 'li ' + (type || '');
+    el.textContent = text;
+    box.appendChild(el);
+    while (box.children.length > 5) box.removeChild(box.firstChild);
+    setTimeout(() => {
+      el.classList.add('out');
+      setTimeout(() => el.remove(), 460);
+    }, 4200);
+  }
+
+  function hurtFlash() {
+    const f = $('flash');
+    if (f) {
+      f.classList.remove('on');
+      void f.offsetWidth;
+      f.classList.add('on');
+    }
+    const cv = $('cv');
+    if (cv) {
+      cv.classList.remove('shake');
+      void cv.offsetWidth;
+      cv.classList.add('shake');
+    }
+  }
+
   const PHASE_TEXT = { lobby: '等待开局', practice: '命中练习', ready: '准备', battle: '对战中', result: '结算' };
 
   function updateHud() {
     const phase = snap.phase || 'lobby';
-    $('hudPhase').textContent = PHASE_TEXT[phase] || phase;
+    const storm = snap.storm || {};
+    $('hudPhase').textContent = ((PHASE_TEXT[phase] || phase) + (storm.on ? ' · 缩圈' : ''));
     $('hudRound').textContent = snap.mode === 'match' ? (snap.round + '/' + snap.rounds) : '练习';
     const clock = $('hudClock');
     const t = Math.ceil(snap.ends_in || 0);
     $('hudTime').textContent = (snap.ends_in > 0) ? fmt(t) : '--:--';
-    clock.classList.toggle('warn', snap.ends_in > 0 && snap.ends_in <= 10);
+    clock.classList.toggle('warn', (snap.ends_in > 0 && snap.ends_in <= 10) || !!storm.on);
 
     const me = (snap.players || []).find(p => p.id === myId);
-    $('hudMe').innerHTML = me
-      ? '第 <em>' + me.team + '</em> 组 · ' + me.name + ' · 击倒 <em>' + me.kills + '</em>'
-      : '场上 ' + snap.online + ' 人';
+    if (me) {
+      const wpn = me.weapon === 'epic' ? '重刃' : (me.weapon ? '长棍' : '');
+      $('hudMe').innerHTML = '第 <em>' + me.team + '</em> 组 · ' + me.name +
+        (me.streak >= 2 ? ' · 连杀 <em>×' + me.streak + '</em>' : '') +
+        (wpn ? ' · ' + wpn : '') +
+        ' · 击倒 <em>' + me.kills + '</em>';
+    } else {
+      $('hudMe').textContent = '场上 ' + snap.online + ' 人';
+    }
 
     const rows = $('boardRows');
     rows.innerHTML = '';

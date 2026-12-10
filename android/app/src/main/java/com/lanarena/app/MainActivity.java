@@ -43,6 +43,7 @@ public class MainActivity extends Activity {
         float d = getResources().getDisplayMetrics().density;
         int pad = (int) (22 * d);
 
+        // ---------- 地址输入页 ----------
         setup = new LinearLayout(this);
         setup.setOrientation(LinearLayout.VERTICAL);
         setup.setGravity(Gravity.CENTER);
@@ -93,6 +94,7 @@ public class MainActivity extends Activity {
         setup.addView(go, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        // ---------- 游戏页 ----------
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#0B0F16"));
         WebSettings s = web.getSettings();

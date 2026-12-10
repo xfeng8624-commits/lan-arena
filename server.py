@@ -13,6 +13,9 @@ import time
 import webbrowser
 
 BASE = os.path.dirname(os.path.abspath(__file__))
+FROZEN = bool(getattr(sys, "frozen", False))
+if FROZEN:                                     # 打包成 EXE 后资源解压到 _MEIPASS
+    BASE = getattr(sys, "_MEIPASS", BASE)
 sys.path.insert(0, BASE)
 
 from room import Room          # noqa: E402
@@ -116,6 +119,11 @@ def main():
         print("\n  房间已关闭。")
     finally:
         httpd.server_close()
+        if FROZEN:
+            try:
+                input("  按回车退出…")
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":

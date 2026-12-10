@@ -21,6 +21,12 @@ def _angle_ok(ax, ay, fx, fy, tx, ty):
     return math.degrees(math.acos(cosv)) <= C.CONE
 
 
+def weapon_stat(weapon, field, default):
+    """取某把武器的属性，空手或未知武器时返回默认值。"""
+    w = C.WEAPONS.get(weapon) if weapon else None
+    return w[field] if w else default
+
+
 class Combat:
     key = "combat"
 
@@ -45,7 +51,7 @@ class Combat:
         if now < p.next_attack_at:
             return "cooldown"
 
-        cd = C.CD_ARMED if p.weapon else C.CD_BARE
+        cd = weapon_stat(p.weapon, "cd", C.CD_BARE)
         p.next_attack_at = now + cd
 
         # 主动攻击立即失去保护
@@ -56,7 +62,7 @@ class Combat:
 
         target = self.nearest_opponent(arena, p, now)
         if target is not None:
-            dmg = (C.DMG_ARMED if p.weapon else C.DMG_BARE) * p.char["dmg"]
+            dmg = weapon_stat(p.weapon, "dmg", C.DMG_BARE) * p.char["dmg"]
             self.hit(arena, p, target, dmg, now)
             return "hit"
 
@@ -119,6 +125,15 @@ class Combat:
         tgt.intent = (0, 0)
         tgt.dash_end = 0.0
         atk.kills += 1
+
+        # 自己被击倒：连杀归零，被别人终结
+        tgt.streak = 0
+        tgt.last_victim = None
+
+        # 连杀只认“换了个人”，盯着同一个人反复打不会涨
+        if atk.last_victim != tgt.id:
+            atk.streak += 1
+            atk.last_victim = tgt.id
 
         if tgt.weapon:
             arena.loot.drop_from_death(tgt, now)

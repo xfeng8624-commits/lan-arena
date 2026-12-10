@@ -30,6 +30,28 @@ ATTACK_MOVE_TIME = 0.18
 SPAWN_PROTECT = 1.5
 RESPAWN = 2.2
 
+# ---------- 武器（空手之外的档位，靠伤害/攻速/移速三选二形成取舍） ----------
+WEAPONS = {
+    # 普通箱子里掉的常规武器：稳
+    "staff": {"name": "长棍", "dmg": 50, "cd": 0.80, "speed": 0.92, "color": "#ffcf5c"},
+    # 中场金箱专属：伤害高、出刀快，但拖慢移动，是最容易翻车的诱惑
+    "epic":  {"name": "重刃", "dmg": 66, "cd": 0.62, "speed": 0.86, "color": "#ff6bd6"},
+}
+
+# ---------- 得分加成 ----------
+FIRST_BLOOD_BONUS = 1       # 每局第一个击倒额外加分
+STREAK_BONUS = {2: 1, 3: 2}  # 连杀 2 人 +1，连杀 3 人及以上 +2
+STREAK_MAX_BONUS = 2
+
+# ---------- 毒圈：开战一段时间后场地内缩，逼接战 ----------
+STORM_START = 35.0          # 开战后多少秒开始缩
+STORM_TIME = 35.0           # 从开始到缩到底用多久
+STORM_INSET_MAX = 210       # 最多向内缩多少单位（每边）
+
+# ---------- 中场金箱 ----------
+GOLD_EVERY = 30.0           # 多久刷一次
+GOLD_HP = 3                 # 金箱要打几下
+
 # ---------- 道具 ----------
 BOX_CAP_MIN, BOX_CAP_MAX, BOX_PER = 3, 5, 6
 BOX_HP = 2
@@ -46,7 +68,7 @@ SUPPLY_EVERY = 26.0
 SUPPLY_HEAL = 40
 
 # ---------- 赛制 ----------
-READY_LEN, MATCH_LEN, RESULT_LEN = 15.0, 90.0, 20.0
+READY_LEN, MATCH_LEN, RESULT_LEN = 10.0, 75.0, 12.0
 ANTI_FARM_WINDOW = 20.0
 TEAM_CAP = 5
 TEAM_GAP = 1

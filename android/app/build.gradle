@@ -15,6 +15,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix ""
+        }
         release {
             minifyEnabled false
         }

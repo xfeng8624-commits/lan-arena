@@ -44,7 +44,8 @@ class Loot:
 
     def snapshot(self, arena):
         return {
-            "boxes": [{"id": b["id"], "x": round(b["x"], 1), "y": round(b["y"], 1), "hp": b["hp"]}
+            "boxes": [{"id": b["id"], "x": round(b["x"], 1), "y": round(b["y"], 1),
+                       "hp": b["hp"], "kind": b.get("kind", "normal")}
                       for b in self.boxes.values()],
             "drops": [{"id": d["id"], "kind": d["kind"], "x": round(d["x"], 1), "y": round(d["y"], 1),
                        "ttl": round(max(0.0, d["expire"] - arena.now), 1)}
@@ -67,10 +68,21 @@ class Loot:
                    for p in arena.players.values() if p.alive):
                 continue
             bid = self._id()
-            self.boxes[bid] = {"id": bid, "x": x, "y": y, "hp": C.BOX_HP}
+            self.boxes[bid] = {"id": bid, "x": x, "y": y, "hp": C.BOX_HP, "kind": "normal"}
             arena.event("box_spawn", "", "")
             return True
         return False
+
+    def spawn_gold(self, arena, now):
+        """中场金箱：固定刷在场地中心，谁去抢谁就要挨打。"""
+        cx, cy = C.FIELD_W / 2, C.FIELD_H / 2
+        for b in self.boxes.values():          # 金箱位置已有普通箱就挤开一点
+            if math.hypot(b["x"] - cx, b["y"] - cy) < 70:
+                b["x"], b["y"] = arena.push_to_field(b["x"] + 90, b["y"], 20)
+        bid = self._id()
+        self.boxes[bid] = {"id": bid, "x": cx, "y": cy, "hp": C.GOLD_HP, "kind": "gold"}
+        arena.event("gold_spawn", "", "")
+        return bid
 
     def nearest_box(self, arena, p):
         from .combat import _angle_ok
@@ -88,9 +100,14 @@ class Loot:
     def hit_box(self, arena, p, box, now):
         box["hp"] -= 1
         if box["hp"] <= 0:
+            kind = box.get("kind", "normal")
             del self.boxes[box["id"]]
-            self.add_drop("weapon", box["x"], box["y"], C.TTL_BOX, now)
-            arena.event("box_break", p.name, "")
+            if kind == "gold":
+                self.add_drop("epic", box["x"], box["y"], C.TTL_BOX, now)
+                arena.event("box_break", p.name, "金箱")
+            else:
+                self.add_drop("weapon", box["x"], box["y"], C.TTL_BOX, now)
+                arena.event("box_break", p.name, "")
 
     # ---------- 掉落 ----------
     def add_drop(self, kind, x, y, ttl, now):
@@ -100,7 +117,8 @@ class Loot:
         return did
 
     def drop_from_death(self, p, now):
-        self.add_drop("weapon", p.x, p.y, C.TTL_DEATH, now)
+        # 手上的武器原样掉出，史诗武器也一样，谁抢到算谁的
+        self.add_drop("epic" if p.weapon == "epic" else "weapon", p.x, p.y, C.TTL_DEATH, now)
         p.weapon = None
 
     # ---------- 拾取 ----------
@@ -115,7 +133,7 @@ class Loot:
                     continue
                 if now < p.protected_until:      # 保护期不可拾取
                     continue
-                if d["kind"] == "weapon" and p.weapon:   # 已持械不可重复拾取
+                if d["kind"] in ("weapon", "epic") and p.weapon:   # 已持械不可重复拾取
                     continue
                 if d["kind"] == "supply" and p.hp >= p.max_hp:
                     continue
@@ -126,9 +144,9 @@ class Loot:
                 continue
             cands.sort(key=lambda t: (round(t[0] / C.PICK_EPS), t[1]))
             win = cands[0][2]
-            if d["kind"] == "weapon":
-                win.weapon = "staff"
-                arena.event("pickup", win.name, "武器")
+            if d["kind"] in ("weapon", "epic"):
+                win.weapon = "epic" if d["kind"] == "epic" else "staff"
+                arena.event("pickup", win.name, C.WEAPONS[win.weapon]["name"])
             else:
                 win.hp = min(win.max_hp, win.hp + C.SUPPLY_HEAL)
                 arena.event("pickup", win.name, "补给")
@@ -140,7 +158,7 @@ class Loot:
             return "down"
         if arena.now < p.protected_until:
             return "protected"
-        if d["kind"] == "weapon" and p.weapon:
+        if d["kind"] in ("weapon", "epic") and p.weapon:
             return "armed"
         if d["kind"] == "supply" and p.hp >= p.max_hp:
             return "full"
