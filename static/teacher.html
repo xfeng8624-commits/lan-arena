@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>局域网擂台 · 教师台</title>
+<link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+<div class="tp">
+  <div class="wrap">
+    <h1>教师台</h1>
+    <div class="lead">一台教师机开房，学生经路由器接入。切换阶段只在这里发生，学生端无法改变。</div>
+
+    <div class="grid2">
+      <div>
+        <div class="box">
+          <h3>学 生 入 口</h3>
+          <div class="addr"><div><small>把这一行发给同网学生</small><span id="stuAddr">—</span></div>
+            <button onclick="copy('stuAddr')">复制</button></div>
+          <div id="altAddr" style="font-size:12px;color:#7d8b9e;margin:-4px 0 10px"></div>
+          <div class="addr"><div><small>观战页（投屏用）</small><span id="scrAddr">—</span></div>
+            <button onclick="copy('scrAddr')">复制</button></div>
+          <div style="font-size:12px;color:#7d8b9e;line-height:1.8">
+            同一局域网、同一网段。若学生打不开，先查教师机防火墙，再查路由器是否开了“设备隔离”。
+          </div>
+        </div>
+
+        <div class="box">
+          <h3>教 学 阶 段</h3>
+          <div class="ctrl">
+            <button class="btn dim" onclick="setMode('lobby')">进入房间</button>
+            <button class="btn dim" onclick="setMode('practice')">命中练习</button>
+            <button class="btn orange" onclick="setMode('match')">开始对战（3 局）</button>
+            <button class="btn ghost" onclick="setMode('lobby')">结束回大厅</button>
+          </div>
+          <div class="stat" style="margin-top:16px">
+            <div>当前阶段<b id="sPhase">—</b></div>
+            <div>本轮<b id="sRound">—</b></div>
+            <div>剩余<b id="sLeft">—</b></div>
+            <div>在线<b id="sOnline">0</b></div>
+          </div>
+        </div>
+
+        <div class="box">
+          <h3>分 组 与 名 次</h3>
+          <table>
+            <thead><tr><th>组</th><th>人数</th><th class="num">本轮</th><th class="num">总分</th><th class="num">击倒</th></tr></thead>
+            <tbody id="teamRows"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div>
+        <div class="box">
+          <h3>在 线 名 单</h3>
+          <table>
+            <thead><tr><th>组</th><th>昵称</th><th>状态</th><th class="num">击倒</th></tr></thead>
+            <tbody id="playerRows"></tbody>
+          </table>
+        </div>
+
+        <div class="box">
+          <h3>实 时 事 件</h3>
+          <div class="log" id="log"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/net.js"></script>
+<script>
+const TEAM_COLORS = ['#4a9eff','#ff6b6b','#6fcf97','#f2c94c','#bb6bd9','#56ccf2'];
+const KEY = new URLSearchParams(location.search).get('key') || '';
+const PHASE = {lobby:'等待开局', practice:'命中练习', ready:'准备', battle:'对战中', result:'结算'};
+const EV = {
+  join:'加入', leave:'离开', timeout:'掉线', hit:'命中', knockdown:'击倒',
+  box_spawn:'刷箱', box_break:'破箱', pickup:'拾取', score:'得分', score_skip:'防刷分跳过',
+  dash:'闪避', battle_start:'开战', battle_end:'结束', supply_spawn:'补给刷新'
+};
+
+function $(id){ return document.getElementById(id); }
+
+function copy(id){
+  const t = $(id).textContent;
+  navigator.clipboard && navigator.clipboard.writeText(t);
+}
+
+async function setMode(mode){
+  const r = await Net.post('/api/mode?key=' + encodeURIComponent(KEY), {mode, key: KEY});
+  if(!r.ok){ alert(r.error === 'forbidden' ? '没有教师权限，请用本机地址或带 key 的链接打开' : '切换失败'); }
+  poll();
+}
+
+let lastLogTop = '';
+let LAN = location.origin;
+
+Net.get('/api/info').then(i => {
+  if (!i) return;
+  if (i.lan) LAN = i.lan;
+  const box = $('altAddr');
+  const list = (i.lans && i.lans.length > 1) ? i.lans : [];
+  if (list.length) {
+    box.innerHTML = '本机还有其他网卡，学生连不上时换一个试试：' +
+      list.map(u => '<a href="#" data-u="' + u + '" style="color:#4fd1e0;margin-right:10px;text-decoration:none">' +
+        u.replace('http://', '') + '</a>').join('');
+    [...box.querySelectorAll('a')].forEach(a => {
+      a.onclick = e => { e.preventDefault(); LAN = a.dataset.u; $('stuAddr').textContent = LAN + '/'; $('scrAddr').textContent = LAN + '/screen'; };
+    });
+  }
+});
+
+async function poll(){
+  let s;
+  try { s = await Net.get('/api/state'); } catch(e){ return; }
+
+  $('stuAddr').textContent = LAN + '/';
+  $('scrAddr').textContent = LAN + '/screen';
+
+  $('sPhase').textContent = PHASE[s.phase] || s.phase;
+  $('sRound').textContent = s.mode === 'match' ? (s.round + ' / ' + s.rounds) : '—';
+  $('sLeft').textContent = s.ends_in > 0 ? Math.ceil(s.ends_in) + ' 秒' : '—';
+  $('sOnline').textContent = s.online;
+
+  const tr = $('teamRows');
+  tr.innerHTML = '';
+  (s.teams||[]).forEach(t=>{
+    const el = document.createElement('tr');
+    el.innerHTML = '<td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+
+      TEAM_COLORS[+t.team-1]+';margin-right:7px"></span>第 '+t.team+' 组'+(t.rank===1&&t.score>0?' ★':'')+'</td>'+
+      '<td>'+(s.counts[t.team]||0)+' / 5</td>'+
+      '<td class="num">'+t.round+'</td>'+
+      '<td class="num"><b>'+t.score+'</b></td>'+
+      '<td class="num">'+t.kills+'</td>';
+    tr.appendChild(el);
+  });
+
+  const pr = $('playerRows');
+  pr.innerHTML = '';
+  const list = (s.players||[]).slice().sort((a,b)=> (+a.team - +b.team) || (b.kills - a.kills));
+  if(!list.length){
+    pr.innerHTML = '<tr><td colspan="4" style="color:#5d6b7d">还没有人加入</td></tr>';
+  }
+  list.forEach(p=>{
+    const el = document.createElement('tr');
+    const st = !p.alive ? '<span style="color:#7d8b9e">倒地</span>'
+      : p.prot ? '<span style="color:#4fd1e0">保护</span>'
+      : p.armed ? '<span style="color:#f2c94c">持械</span>'
+      : '<span style="color:#6fcf97">场上</span>';
+    el.innerHTML = '<td>'+p.team+'</td><td>'+p.name+'</td><td>'+st+'</td><td class="num">'+p.kills+'</td>';
+    pr.appendChild(el);
+  });
+
+  const log = $('log');
+  const html = (s.events||[]).slice().reverse().map(e=>{
+    const name = EV[e.type] || e.type;
+    const tail = e.type === 'hit' || e.type === 'score'
+      ? '<span class="p">'+e.a+'</span> → '+e.b+(e.n?' ('+e.n+')':'')
+      : '<span class="p">'+e.a+'</span>'+(e.b?' '+e.b:'');
+    return '<div><span class="k">'+String(e.t).padStart(5,' ')+'</span>  '+name+'  '+tail+'</div>';
+  }).join('');
+  if(html !== lastLogTop){ log.innerHTML = html; lastLogTop = html; }
+}
+
+setInterval(poll, 700);
+poll();
+</script>
+</body>
+</html>

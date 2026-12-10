@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>局域网擂台 · 观战</title>
+<link rel="stylesheet" href="/static/css/style.css">
+<style>
+  .bigclock{position:fixed;top:62px;left:50%;transform:translateX(-50%);
+    font-size:44px;font-weight:800;letter-spacing:4px;color:#fff;
+    font-variant-numeric:tabular-nums;pointer-events:none;
+    padding:2px 26px 6px;border-radius:12px;
+    background:rgba(6,9,13,.55);backdrop-filter:blur(3px);
+    text-shadow:0 0 30px rgba(79,209,224,.35)}
+  .bigclock.warn{color:#ff7a2f;text-shadow:0 0 30px rgba(255,122,47,.6)}
+  .bigclock small{display:block;font-size:12px;font-weight:400;letter-spacing:6px;
+    color:#7d8b9e;text-align:center;margin-top:-6px}
+  .board{top:auto;bottom:20px;right:20px;width:220px}
+  .board .row{font-size:15px;padding:5px 0}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="cv"></canvas></div>
+
+<div class="hud">
+  <div class="brand">局域网擂台<span>LIVE</span></div>
+  <div class="sep"></div>
+  <div class="item">阶段<b id="phase">等待开局</b></div>
+  <div class="item">场上<b id="online">0</b></div>
+  <div class="spacer"></div>
+  <div class="me">观战页 · 刷新率 200 ms</div>
+</div>
+
+<div class="bigclock" id="clock">--:--<small id="roundInfo">READY</small></div>
+
+<div class="board">
+  <h4>组　分　数</h4>
+  <div id="rows"></div>
+</div>
+
+<script src="/static/js/net.js"></script>
+<script src="/static/js/render.js"></script>
+<script>
+(function(){
+  const TEAM_COLORS = ['#4a9eff','#ff6b6b','#6fcf97','#f2c94c','#bb6bd9','#56ccf2'];
+  const $ = id => document.getElementById(id);
+  const PHASE = {lobby:'等待开局', practice:'命中练习', ready:'准备', battle:'对战中', result:'结算'};
+  let snap = null, smooth = {}, fx = [];
+
+  Render.init($('cv'));
+
+  function fmt(sec){ sec=Math.max(0,Math.ceil(sec)); const m=Math.floor(sec/60), s=sec%60;
+    return (m<10?'0':'')+m+':'+(s<10?'0':'')+s; }
+
+  async function poll(){
+    try{ snap = await Net.get('/api/state'); }catch(e){}
+  }
+  setInterval(poll, 200);
+  poll();
+
+  let last = performance.now();
+  function frame(now){
+    const dt = Math.min(0.1,(now-last)/1000); last = now;
+    if(snap){
+      const ids = new Set();
+      (snap.players||[]).forEach(p=>{
+        ids.add(p.id);
+        if(!smooth[p.id]) smooth[p.id] = {x:p.x,y:p.y};
+        const s = smooth[p.id];
+        const d = Math.hypot(p.x-s.x, p.y-s.y);
+        if(d>260){ s.x=p.x; s.y=p.y; } else { s.x += (p.x-s.x)*0.3; s.y += (p.y-s.y)*0.3; }
+      });
+      Object.keys(smooth).forEach(k=>{ if(!ids.has(k)) delete smooth[k]; });
+      Render.draw(snap, fx, null, smooth);
+      update();
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  function update(){
+    $('phase').textContent = PHASE[snap.phase] || snap.phase;
+    $('online').textContent = snap.online;
+    const c = $('clock');
+    if(snap.ends_in > 0){
+      $('clock').firstChild.textContent = fmt(snap.ends_in);
+      c.classList.toggle('warn', snap.ends_in <= 10);
+    } else {
+      $('clock').firstChild.textContent = '--:--';
+      c.classList.remove('warn');
+    }
+    $('roundInfo').textContent = snap.mode === 'match'
+      ? ('ROUND ' + snap.round + ' / ' + snap.rounds)
+      : 'FREE MODE';
+
+    const box = $('rows');
+    box.innerHTML = '';
+    (snap.teams||[]).forEach(t=>{
+      const el = document.createElement('div');
+      el.className = 'row' + (t.rank===1 && t.score>0 ? ' top1':'');
+      el.innerHTML = '<span class="dot" style="background:'+TEAM_COLORS[+t.team-1]+'"></span>'+
+        '<span class="nm">第 '+t.team+' 组</span><span class="sc">'+t.score+'</span>';
+      box.appendChild(el);
+    });
+  }
+})();
+</script>
+</body>
+</html>
