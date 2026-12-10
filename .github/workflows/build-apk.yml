@@ -1,0 +1,46 @@
+name: 打包安卓 APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: 构建 Debug APK
+        run: gradle -p android assembleDebug --no-daemon --stacktrace
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: lan-arena-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: 发布到 Releases（手机直接下载）
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: 局域网擂台 · 安卓安装包（最新）
+          body: |
+            手机连接与电脑相同的 Wi-Fi，打开 App 输入电脑控制台打印的「学生入口」地址即可开玩。
+            左下虚拟摇杆移动，右下攻击 / 闪避，建议横屏。
+          files: android/app/build/outputs/apk/debug/app-debug.apk
