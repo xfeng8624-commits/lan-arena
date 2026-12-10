@@ -14,6 +14,9 @@ from rules import config as C
 
 STATIC = "static"
 
+# 有些系统不认识 webmanifest，显式登记一下，手机才能把它当成应用清单
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+
 
 class Handler(BaseHTTPRequestHandler):
     room = None
